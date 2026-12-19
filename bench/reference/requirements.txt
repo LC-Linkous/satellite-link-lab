@@ -1,0 +1,4 @@
+sgp4==2.*
+skyfield==1.*
+numpy>=1.26
+scipy==1.*

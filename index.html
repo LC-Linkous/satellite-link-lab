@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Satellite Link Lab</title>
+  <meta name="description" content="A browser lab about where a satellite will be and whether you can hear it: orbits in 3D, ground stations, range, Doppler and path loss. No hardware needed.">
+  <link rel="icon" href="data:,">
+  <script>
+    // Set the theme before the first paint so a dark-mode visit doesn't flash white.
+    try {
+      var t = localStorage.getItem('satellite-link-lab.theme');
+      if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+    } catch (e) { /* storage blocked: the stylesheet default (light) applies */ }
+  </script>
+  <!-- KaTeX 0.16.11, vendored (MIT) as in the sibling labs, so the site has no runtime network dependency -->
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <script defer src="vendor/katex/katex.min.js"></script>
+  <link rel="stylesheet" href="app/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-title">Satellite Link Lab</span>
+      <span class="brand-sub">Where is it, and can you hear it?</span>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="Topics"></nav>
+    <div class="topbar-actions">
+      <button id="theme-btn" class="btn btn-quiet" type="button" aria-pressed="false" aria-label="Dark mode">Dark</button>
+      <button id="reset-btn" class="btn btn-quiet" type="button" title="Return this tab to its default settings">Reset</button>
+      <button id="share-btn" class="btn" type="button" title="Copy a link that reproduces this exact view">Share</button>
+      <a id="report-btn" class="btn btn-quiet" href="https://github.com/LC-Linkous/satellite-link-lab/issues/new/choose" target="_blank" rel="noopener" title="Report a problem: opens a bug report with this view's share link filled in">Report</a>
+      <a class="btn btn-quiet" href="https://github.com/LC-Linkous/satellite-link-lab" target="_blank" rel="noopener" title="Source code on GitHub">Source</a>
+    </div>
+  </header>
+
+  <section class="clock" id="clock" aria-label="Time"></section>
+
+  <main class="workspace">
+    <aside class="panel panel-left" id="controls" aria-label="Controls"></aside>
+
+    <section class="stage" id="stage" aria-label="Plots" tabindex="0"></section>
+
+    <aside class="panel panel-right" aria-label="Readouts">
+      <section class="panel-section">
+        <h2>Readouts</h2>
+        <div id="readouts"></div>
+      </section>
+      <section class="panel-section">
+        <h2>Listen</h2>
+        <div id="listen" class="listen"></div>
+      </section>
+      <section class="panel-section">
+        <h2>Explore</h2>
+        <div id="explore"></div>
+      </section>
+      <section class="panel-section">
+        <h2>Export</h2>
+        <div class="row">
+          <button id="export-csv" class="btn btn-small" type="button">Traces CSV</button>
+          <button id="export-png" class="btn btn-small" type="button">PNG of plots</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <span id="status" class="stage-status"></span>
+    <span>Plain ES modules, no build step. Every view is reproducible from its URL.</span>
+    <span id="foot-version" class="foot-version"></span>
+  </footer>
+  <div id="flash" class="flash" role="status" hidden></div>
+
+  <noscript><p class="placeholder" style="padding:20px">This lab runs in the browser and needs JavaScript.</p></noscript>
+  <script type="module" src="app/main.js"></script>
+</body>
+</html>

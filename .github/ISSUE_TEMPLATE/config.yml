@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How a tab computes its numbers
+    url: https://lc-linkous.github.io/satellite-link-lab/?tab=about
+    about: The About page lists every equation and how each plot is computed. Worth a look before reporting a result as wrong.
+  - name: Other labs and demos
+    url: https://interactive-hardware-interfacing.github.io/
+    about: The organization site, with the EMF lab and the ESP32 wireless demos.

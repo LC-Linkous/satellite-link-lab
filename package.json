@@ -1,0 +1,15 @@
+{
+  "name": "satellite-link-lab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Where will a satellite be, and can you hear it when it gets there? Orbits, ground stations, Doppler and path loss in the browser",
+  "type": "module",
+  "scripts": {
+    "serve": "python3 -m http.server 8000",
+    "test": "node bench/run.js",
+    "smoke": "node bench/smoke.mjs",
+    "verify": "node bench/reference/dump.mjs | python3 bench/reference/check.py && node bench/reference/link-dump.mjs | python3 bench/reference/link-check.py",
+    "mutate": "node bench/mutate.mjs"
+  },
+  "license": "GPL-2.0-only"
+}

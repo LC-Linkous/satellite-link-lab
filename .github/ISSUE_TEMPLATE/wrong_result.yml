@@ -1,0 +1,66 @@
+name: A number or plot looks wrong
+description: A readout, curve or waveform disagrees with theory, a textbook, a hand calculation or a lab measurement.
+title: "[Result] "
+labels: [numerics]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every number in the lab is meant to be reproducible and checkable. Tell us what you see, what you expected and where the expected value comes from, and we will add a check for it to `bench/run.js` once it's settled.
+        Real satellites use SGP4, and element sets go stale in days. Check the age in the readouts before comparing with a live tracker.
+  - type: dropdown
+    id: tab
+    attributes:
+      label: Tab
+      description: As named in the lab's top bar.
+      options:
+        - Elements 3D
+        - Ground track
+        - Pass
+        - Link
+        - Doppler fit
+        - About
+        - Whole page / several tabs
+    validations:
+      required: true
+  - type: input
+    id: share_link
+    attributes:
+      label: Share link
+      description: Press "Share" in the lab and paste it here. It carries every setting, including the time.
+    validations:
+      required: true
+  - type: input
+    id: quantity
+    attributes:
+      label: Which readout or plot
+      placeholder: "Readout: Range"
+    validations:
+      required: true
+  - type: input
+    id: seen
+    attributes:
+      label: Value shown in the lab
+      placeholder: 1,204 km
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: Value you expected
+      placeholder: 1,180 km
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where the expected value comes from
+      description: Textbook and equation number, a hand calculation, MATLAB or Python, or a bench measurement. Show the working if it's short.
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: e.g. "Kepler agrees with my hand calculation, but Full does not"

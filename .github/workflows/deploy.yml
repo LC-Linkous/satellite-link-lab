@@ -1,0 +1,68 @@
+name: Test and deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a PR supersedes an older test run. On main nothing is cancelled: workflow-level
+# cancellation stops every job in the run, including a deploy that has already started, and
+# the job-level group on `deploy` below cannot prevent that.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  bench:
+    name: Numerics checks and browser smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node bench/run.js
+      - name: Compare with independent Python code (sgp4, skyfield)
+        run: |
+          pip install --quiet -r bench/reference/requirements.txt
+          node bench/reference/dump.mjs | python3 bench/reference/check.py
+          node bench/reference/link-dump.mjs | python3 bench/reference/link-check.py
+      - name: Browser smoke test (every tab and control, no console errors)
+        run: |
+          npm install --no-save playwright@1.47.0 --no-audit --no-fund --loglevel=error
+          npx playwright install --with-deps chromium > /dev/null
+          node bench/smoke.mjs
+
+  deploy:
+    name: Deploy
+    if: github.event_name != 'pull_request'
+    needs: bench
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    # and two deploys never run at once (GitHub's advice for Pages)
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      # publish the site, not the repository: the bench, the audit, docs and .github stay out
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp -r index.html .nojekyll LICENSE app core vendor _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
