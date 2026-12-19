@@ -23,13 +23,14 @@ export const MISSION_KEYS = ['sat', 'te', 'f', 'pol', 'lat', 'lon', ...KEYS.map(
 export class Mission {
   constructor(state, clock) {
     this.clock = clock;
-    this.lat = getNum(state, 'lat', 40, -90, 90);
-    this.lon = getNum(state, 'lon', -75, -180, 180);
+    // whole degrees, as the sliders promise, even if a link says more
+    this.lat = Math.round(getNum(state, 'lat', 40, -90, 90));
+    this.lon = Math.round(getNum(state, 'lon', -75, -180, 180));
     const id = getStr(state, 'sat', 'iss', [...FLEET.map((s) => s.id), 'own']);
     if (id !== 'own') return void this.pick(id);
     const orbit = { a: 7000, e: 0, i: 0.9, raan: 0, argp: 0, M: 0 };
     for (const [k, name, unit, lo, hi] of KEYS) orbit[name] = getNum(state, k, orbit[name] / unit, lo, hi) * unit;
-    this.pick('own', { el: orbit, epochMs: getNum(state, 'te', clock.start / 1000, -315619200, 2682374400) * 1000, f: getNum(state, 'f', 437.8, 1, 50000) * 1e6, pol: getStr(state, 'pol', 'linear', ['linear', 'circular']) });
+    this.pick('own', { el: orbit, epochMs: getNum(state, 'te', clock.start / 1000, -315619200, 2682374400) * 1000, f: getNum(state, 'f', 437.8, 30, 10000) * 1e6, pol: getStr(state, 'pol', 'linear', ['linear', 'circular']) });
   }
 
   /** Choose a preset, or pass your own { el, epochMs } or a pasted { satrec, name }. */

@@ -4,6 +4,7 @@
 //   CHROME_PATH=/path/to/chrome uses an installed Chrome instead.
 
 import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { join, dirname, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +17,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const server = createServer(async (q, s) => {
   const path = normalize(decodeURIComponent(q.url.split('?')[0])).replace(/^\/+/, '') || 'index.html';
   try { const b = await readFile(join(root, path)); s.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }); s.end(b); } catch { s.writeHead(404); s.end(); }
-}).listen(0);
-const base = `http://localhost:${server.address().port}/`, T0 = Date.UTC(2026, 11, 20) / 1000;
+}).listen(0, '127.0.0.1'); // this computer only
+await once(server, 'listening');
+const base = `http://127.0.0.1:${server.address().port}/`, T0 = Date.UTC(2026, 11, 20) / 1000;
 
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -84,6 +86,25 @@ await page.click('.paste .btn'); await settle(); await clean('paste');
 if (!(await page.textContent('#status')).includes('<b>NEW SAT</b> · SGP4')) fail(`paste did not load: ${await page.textContent('#status')}`);
 if (await page.$('#controls b, #stage b')) fail('a pasted name became markup');
 console.log('ok   paste');
+
+// an epoch far off used to freeze the page, and text from a paste must not be able to run
+await page.fill('.paste textarea', JSON.stringify({ EPOCH: '9999-12-31T00:00:00', MEAN_MOTION: 1.0027, ECCENTRICITY: 0.0002, INCLINATION: 5, RA_OF_ASC_NODE: 0, ARG_OF_PERICENTER: 0, MEAN_ANOMALY: 0 })); await page.click('.paste .btn');
+if (!(await page.textContent('.paste .is-error')).includes('9999')) fail('an epoch in 9999 was not refused');
+{
+  const p = await browser.newPage(); await p.goto(`${base}?t0=${T0}`, { waitUntil: 'networkidle' }); // its own page: a blocked attempt logs an error
+  const got = await p.evaluate(async (other) => {
+    try { const s = document.createElement('script'); s.textContent = 'window.ran = 1'; document.body.append(s); } catch { /* blocked */ }
+    let markup = true; try { document.createElement('div').innerHTML = '<b>x</b>'; } catch { markup = false; }
+    let net = true; try { await fetch(other); } catch { net = false; }
+    return { inline: window.ran === 1, markup, net };
+  }, base);
+  if (got.inline || got.markup || got.net) fail(`the security policy let something through: ${JSON.stringify(got)}`);
+  // a fault says so, instead of leaving old numbers up
+  await p.evaluate(() => { window.lab.tab.compute = () => { throw new Error('test'); }; window.lab.update(); }); await p.waitForTimeout(80);
+  if (!(await p.textContent('#status')).includes('went wrong')) fail('a fault in a tab was silent');
+  await p.close();
+}
+console.log('ok   security policy, faults');
 
 // the globe turns by mouse and keyboard
 const az = () => page.evaluate(() => window.lab.tab.view.az);

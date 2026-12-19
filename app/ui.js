@@ -6,6 +6,7 @@ export const el = (tag, attrs = {}, ...children) => {
     if (v === undefined || v === null || v === false) continue;
     if (k === 'class') e.className = v;
     else if (k === 'text') e.textContent = v;
+    else if (k === 'style') e.style.cssText = v; // not the attribute, which the page's security policy blocks
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v === true ? '' : v);
   }

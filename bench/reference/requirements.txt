@@ -1,4 +1,5 @@
-sgp4==2.*
-skyfield==1.*
-numpy>=1.26
-scipy==1.*
+# exact, so a new release cannot change what the checks run (needs Python 3.12 or later)
+sgp4==2.27
+skyfield==1.55
+numpy==2.5.3
+scipy==1.18.1

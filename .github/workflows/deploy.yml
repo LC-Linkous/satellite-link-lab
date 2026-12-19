@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+# Actions are pinned to a commit, not a tag, because a tag can be moved to other code. To update
+# one, change the hash and the version beside it together.
+
 # A newer push to a PR supersedes an older test run. On main nothing is cancelled: workflow-level
 # cancellation stops every job in the run, including a deploy that has already started, and
 # the job-level group on `deploy` below cannot prevent that.
@@ -21,8 +24,10 @@ jobs:
     name: Numerics checks and browser smoke test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: node bench/run.js
@@ -33,7 +38,7 @@ jobs:
           node bench/reference/link-dump.mjs | python3 bench/reference/link-check.py
       - name: Browser smoke test (every tab and control, no console errors)
         run: |
-          npm install --no-save playwright@1.47.0 --no-audit --no-fund --loglevel=error
+          npm install --no-save playwright@1.66.1 --no-audit --no-fund --loglevel=error
           npx playwright install --with-deps chromium > /dev/null
           node bench/smoke.mjs
 
@@ -54,15 +59,17 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # publish the site, not the repository: the bench, the audit, docs and .github stay out
       - name: Assemble the site
         run: |
           mkdir _site
           cp -r index.html .nojekyll LICENSE app core vendor _site/
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

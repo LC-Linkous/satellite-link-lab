@@ -100,7 +100,9 @@ export default {
     const say = (t, bad) => { this.msg.textContent = t; this.msg.classList.toggle('is-error', bad); };
     if (!file) return;
     if (file.size > FILE_MAX) { say('That file is too large. Thin it out to one reading a second or so.', true); return; }
-    const r = parseRecording(await file.text(), this.shell.mission.info.f);
+    let text;
+    try { text = await file.text(); } catch { say('The browser could not read that file. Was it moved or still being written?', true); return; }
+    const r = parseRecording(text, this.shell.mission.info.f);
     if (this.shell.tab !== this) return; // they moved on while it loaded
     if (r.error) { say(r.error, true); return; }
     this.file = { ...r, name: file.name.slice(0, 60) };

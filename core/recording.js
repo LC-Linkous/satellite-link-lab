@@ -3,6 +3,7 @@
 // read as numbers only, and refused with a reason.
 
 export const FILE_MAX = 8e6, KEEP = 800;
+const FIRST = Date.UTC(1960, 0, 1), LAST = Date.UTC(2055, 0, 1); // the days the clock bar can show
 const fail = (error) => ({ error });
 
 function readTime(s) {
@@ -50,6 +51,7 @@ export function parseRecording(text, nominal) {
   const span = rows[rows.length - 1][0] - rows[0][0];
   if (span < 20000) return fail('The recording is shorter than 20 seconds, too short to show a curve.');
   if (span > 86400000) return fail('The recording is longer than a day. Cut out one pass.');
+  if (rows[0][0] < FIRST || rows[rows.length - 1][0] > LAST) return fail('Those times are outside 1960 to 2054. Check the time column.');
   const f = rows.map((r) => (shift ? nominal : 0) + r[1] * unit), mid = f[f.length >> 1];
   if (!(mid > 1e6 && mid < 1e11)) return fail('Those frequencies are outside 1 MHz to 100 GHz. Check the units in the heading.');
   const every = Math.max(1, Math.ceil(rows.length / KEEP)), pick = rows.map((_, k) => k).filter((k) => k % every === 0);

@@ -99,6 +99,8 @@ const GENERAL = [
     'J2 drift ignores drag, the Moon and the Sun. Low orbits lose height to drag, and high, long orbits like Molniya’s are pulled about by the Moon and Sun; there J2 alone can do worse than plain Kepler.',
     'SGP4 is itself a model. With fresh elements it is usually good to a few kilometres, and it gets worse by the day. The readouts show how old the elements are.',
     'Transmitter powers are the best figures found, and the ISS one is an assumption. Fading, rain, interference, and the satellite’s own tumbling and antenna pattern are left out.',
+    'Light takes up to a seventh of a second to arrive from the highest satellites here, and clocks in orbit run at a slightly different rate. Together they move the Doppler shift by less than one part in a billion, under half a hertz at 437 MHz, so both are left out.',
+    'The loss in the air is right for about 1 to 3 GHz. Above that it is a little too small, and rain, which is left out, starts to matter. An orbit of your own can use 30 MHz to 10 GHz.',
     'The Earth’s shadow is a plain cylinder, the atmosphere does not bend the signal, and UTC stands in for UT1.',
   ] },
 ];

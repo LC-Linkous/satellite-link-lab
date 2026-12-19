@@ -2,6 +2,9 @@
 // running its real init → compute → readouts. Drawing is the browser smoke test's job.
 
 import { installFakeDom, fakeShell } from '../fakedom.js';
+import { readFileSync } from 'node:fs';
+import { parseElements } from '../../core/elements-io.js';
+import { parseRecording } from '../../core/recording.js';
 import { cleanState, SHARED_KEYS } from '../../app/sanitize.js';
 import { FLEET } from '../../core/fleet.js';
 import { DAY, norm, sub } from '../../core/const.js';
@@ -27,7 +30,31 @@ export async function appChecks(check, mark) {
   check('every mission key is let through', MISSION_KEYS.every((k) => SHARED_KEYS.includes(k)), true);
   const wild = open({ sat: 'own', sma: '-5', ecc: '7', inc: 'NaN', raan: '1e999', lat: '500', t0: '99999999999', dt: '-4', rate: '7', te: 'x' });
   check('wild values are clamped', wild.mission.orbit.el.a === 6500 && wild.mission.orbit.el.e === 0.9 && wild.mission.lat === 90 && wild.clock.offset === 0 && wild.clock.rate === 60, true);
+  check('a link cannot hold more than whole degrees of where you are', (({ lat, lon }) => `${lat} ${lon}`)(open({ lat: '40.712776', lon: '-74.005974' }).mission) === '41 -74', true);
+  const fOf = (f) => open({ sat: 'own', f }).mission.info.f / 1e6;
+  check('frequencies stay where the link budget holds (MHz)', `${fOf('1')} ${fOf('50000')}` === '30 10000', true);
   check('and still give a position', wild.mission.orbit.at(wild.clock.ms).r.every(Number.isFinite), true);
+
+  mark('pasted elements and files are untrusted');
+  const omm = (x) => JSON.stringify({ OBJECT_NAME: 'X', EPOCH: '2026-12-18T00:00:00', MEAN_MOTION: 1.0027, ECCENTRICITY: 0.0002, INCLINATION: 5, RA_OF_ASC_NODE: 0, ARG_OF_PERICENTER: 0, MEAN_ANOMALY: 0, ...x });
+  const said = (x) => parseElements(omm(x)).error ?? 'taken';
+  check('good elements are taken, numbers as text too', said({}) === 'taken' && said({ INCLINATION: '5.0' }) === 'taken', true);
+  for (const EPOCH of ['9999-12-31T00:00:00', '0001-01-01T00:00:00', '1956-12-31T00:00:00']) check(`an epoch in ${EPOCH.slice(0, 4)} is refused: SGP4 would freeze getting back from it`, /EPOCH is in the year/.test(said({ EPOCH })), true);
+  check('31 February is refused', /not a date/.test(said({ EPOCH: '2026-02-31T00:00:00' })), true);
+  for (const v of [true, [], [5], {}, null, '', ' ', 'NaN', 1e999]) check(`an inclination of ${JSON.stringify(v)} is refused`, /INCLINATION/.test(said({ INCLINATION: v })), true);
+  check('a key called __proto__ changes nothing', (parseElements(omm({}).replace('{', '{"__proto__":{"bad":1},')), ({}).bad === undefined), true);
+  const rec = (t0) => parseRecording(`time,freq_hz\n${Array.from({ length: 20 }, (_, k) => `${new Date(t0 + k * 5000).toISOString()},437800000`).join('\n')}`, 437.8e6).error ?? 'taken';
+  check('a recording from 2026 is taken', rec(Date.UTC(2026, 11, 20)) === 'taken', true);
+  check('one from 1950 or 2070 is refused: the clock does not reach', [1950, 2070].every((y) => /outside 1960/.test(rec(Date.UTC(y, 0, 1)))), true);
+
+  mark('the page is locked down');
+  const file = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'), html = file('index.html');
+  const csp = /Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1] ?? '';
+  check('it has a policy that allows no inline code and no outside host', /script-src 'self';/.test(csp) && /connect-src 'none'/.test(csp) && !/unsafe|https?:|\*/.test(csp), true);
+  check('the policy comes before anything it should govern', html.indexOf('Content-Security-Policy') < html.search(/<(script|link)/), true);
+  check('every script is a file', (html.match(/<script(?![^>]*\bsrc=)/g) ?? []).length, 0, 0);
+  const flow = file('.github/workflows/deploy.yml').match(/uses: .*/g);
+  check('every GitHub Action is pinned to a commit', flow.length >= 5 && flow.every((l) => /@[0-9a-f]{40} # v\d/.test(l)), true);
 
   mark('mission: links round-trip');
   for (const sat of FLEET.map((s) => s.id)) {

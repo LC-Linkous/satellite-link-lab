@@ -44,7 +44,7 @@ You need Python 3 for the local server, or any other static file server. There i
 ```
 git clone https://github.com/LC-Linkous/satellite-link-lab
 cd satellite-link-lab
-python3 -m http.server 8000
+python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
 Then open <http://localhost:8000>. Opening `index.html` directly from disk will not work, because browsers
@@ -54,7 +54,7 @@ block JavaScript modules there.
 
 The orbit and pass calculations are checked against published examples and independent Python libraries.
 
-In a test of 93 passes, rise and set times agreed with Skyfield to within a quarter of a second. In practice, the
+In a test of 466 passes over five places, rise and set times agreed with Skyfield to within a quarter of a second. In practice, the
 limit is the age of the orbital elements: they go stale within days, so paste a fresh set before planning a
 real pass. The page shows how old they are. 
 

@@ -54,7 +54,7 @@ export function gainTowards(a, { f, dish, el, off }) {
 /** Waves of one kind on an antenna of another lose half; two linear ones lose half on average. */
 export const polarizationLoss = (sat, ant) => (ant === 'matched' || (sat === 'circular' && ant === 'circular') ? 0 : 3);
 
-/** Loss in the air at elevation el, dB. About 0.035 dB straight up at 1 to 3 GHz (ITU-R P.676), less below. */
+/** Loss in the air at elevation el, dB. About 0.035 dB straight up at 1 to 3 GHz (ITU-R P.676), less below, and up to about twice that at 10 GHz, which is not modelled. */
 export function airLoss(el, f) {
   const e = Math.max(0, el / DEG), mass = 1 / (Math.sin(Math.max(0, el)) + 0.15 * (e + 3.885) ** -1.253);
   return 0.035 * Math.min(1, f / 1e9) ** 2 * mass;

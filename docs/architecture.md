@@ -47,6 +47,18 @@ such a pass.
   you add a formula. Takes about ten minutes, so it is not part of CI.
 - `npm run smoke`: every control, in a real browser.
 
+## Text from other people
+
+Share links, pasted elements and recordings are all written by someone else.
+
+- Links go through `app/sanitize.js`, then each value through `getNum`, `getStr` or `getBool`.
+- Pastes and files go through `core/elements-io.js` and `core/recording.js`, which cap the size, check every
+  range and return `{ error }` with a sentence. Cap anything that decides how long a calculation runs.
+- Text reaches the page only as text: `el()` with `text`, never `innerHTML`.
+- `index.html` has a content security policy behind all that: scripts from this site only, no inline script or
+  style attribute, no requests to anywhere, and no turning strings into markup. If something new is blocked,
+  the browser console names the rule.
+
 ## While the clock runs
 
 `Shell.tick()` calls `compute()` and redraws, updates the readouts five times a second, and leaves the URL
