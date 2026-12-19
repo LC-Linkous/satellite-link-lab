@@ -3,6 +3,9 @@ import { DEG } from '../core/const.js';
 
 export const km = (v) => `${Math.round(v).toLocaleString('en-US')} km`;
 export const deg = (v, n = 1) => `${(v / DEG).toFixed(n)}°`;
+const here = new Intl.DateTimeFormat([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }), hereTime = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' });
+/** A moment on this device's clock: "Sat 07:00 PM", or without the day. Null where that is UTC anyway. */
+export const local = (ms, day = true) => (new Date(ms).getTimezoneOffset() ? (day ? here : hereTime).format(ms) : null);
 /** Seconds → "9.4 min" or "11 h 58 min". */
 export function dur(s) {
   if (s < 3600) return `${(s / 60).toFixed(1)} min`;

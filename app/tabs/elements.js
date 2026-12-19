@@ -24,6 +24,7 @@ export default {
   id: 'elements',
   group: 'Orbit',
   prefix: 'el', // URL keys: el_*
+  satKeys: ['el_z'], // a new satellite starts at the usual zoom
   title: 'Elements in 3D',
   short: 'Elements 3D',
   lead: 'Six numbers fix an orbit. Move one and see what it does, to the orbit and to the radio link.',

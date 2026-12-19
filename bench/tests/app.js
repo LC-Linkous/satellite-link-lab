@@ -5,6 +5,7 @@ import { installFakeDom, fakeShell } from '../fakedom.js';
 import { readFileSync } from 'node:fs';
 import { parseElements } from '../../core/elements-io.js';
 import { parseRecording } from '../../core/recording.js';
+import { passCalendar } from '../../core/calendar.js';
 import { cleanState, SHARED_KEYS } from '../../app/sanitize.js';
 import { FLEET } from '../../core/fleet.js';
 import { DAY, norm, sub } from '../../core/const.js';
@@ -46,6 +47,18 @@ export async function appChecks(check, mark) {
   const rec = (t0) => parseRecording(`time,freq_hz\n${Array.from({ length: 20 }, (_, k) => `${new Date(t0 + k * 5000).toISOString()},437800000`).join('\n')}`, 437.8e6).error ?? 'taken';
   check('a recording from 2026 is taken', rec(Date.UTC(2026, 11, 20)) === 'taken', true);
   check('one from 1950 or 2070 is refused: the clock does not reach', [1950, 2070].every((y) => /outside 1960/.test(rec(Date.UTC(y, 0, 1)))), true);
+
+  mark('calendar file');
+  const when = Date.UTC(2026, 11, 20, 6, 59, 1), ics = (name, more = {}) => passCalendar({ name, f: 437.8e6, rates: [-6, 0, 6], lat: 39, lon: -77, now: when, ...more,
+    pass: { rise: when, peak: when + 270000, set: when + 546000, maxEl: 0.22, riseAz: 3, peakAz: 2.3, setAz: 1.1 } });
+  const good = ics('ISS'), bare = good.replace(/\r\n /g, '');
+  check('starts and ends with the pass, in UTC', good.includes('DTSTART:20261220T065901Z\r\nDTEND:20261220T070807Z\r\n'), true);
+  check('says which way to look and what to tune to', bare.includes('SUMMARY:ISS pass\\, 13° up in the SE') && bare.includes('Tune from 437.8088 MHz\\, through 437.8000 at the top\\, to 437.7912') && bare.includes('39° N\\, 77° W'), true);
+  check('no line is over 75 bytes, and every one ends CRLF', good.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75) && !/[^\r]\n/.test(good), true);
+  const evil = ics('X\r\nEND:VEVENT\r\nATTACH:http://x;a,b\\');
+  check('a name cannot add lines of its own', evil.split('\r\n').filter((l) => /^(ATTACH|END:VEVENT)/.test(l)).length, 1, 0);
+  check('a silent satellite gives no frequency', ics('NOAA 15', { f: null }).includes('MHz'), false);
+  check('the same pass keeps its identity', /UID:.*/.exec(good)[0] === /UID:.*/.exec(ics('ISS', { now: when + 1e6 }))[0], true);
 
   mark('the page is locked down');
   const file = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'), html = file('index.html');
@@ -107,6 +120,7 @@ export async function appChecks(check, mark) {
     check(`${t.id}: every thing to explore uses keys and satellites that exist`, t.explore.length >= 4 && t.explore.every(([text, set]) => text.length > 20 && (!set || (Object.keys(set).every((k) => keys.includes(k)) && (!set.sat || ids.includes(set.sat))))), true);
     check(`${t.id}: has an About entry`, Boolean(INFO[t.id]), true);
     check(`${t.id}: every URL key carries its prefix`, Object.keys(t.getState()).every((k) => k.startsWith(`${t.prefix}_`)), true);
+    check(`${t.id}: what it forgets with the satellite is a setting it has`, (t.satKeys ?? []).every((k) => k in t.getState()), true);
     check(`${t.id}: no key clashes with a shared one`, Object.keys(t.getState()).some((k) => SHARED_KEYS.includes(k)), false);
   }
 }

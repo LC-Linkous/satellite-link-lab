@@ -28,6 +28,10 @@ Every tab shares one clock, one satellite and one station, so a change on one ca
 including the retired NOAA-15, 18 and 19, which are silent but still flying. You can also design your own
 orbit, or paste the elements of any real satellite as OMM JSON or a TLE.
 
+**Catching a real pass.** Use your own location, rounded to the nearest degree, press **Next pass**, and add it
+to your calendar with where to point and what to tune to. Your station is remembered in your browser and sent
+nowhere.
+
 **Simple and full models.** Most tabs compare a textbook model with a fuller one, such as a plain Kepler orbit
 against SGP4, and always show the gap. Seeing when the simple answer is good enough is much of the point.
 

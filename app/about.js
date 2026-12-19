@@ -95,6 +95,12 @@ export const INFO = {
 };
 
 const GENERAL = [
+  { id: 'keys', title: 'Shortcuts', items: [
+    'Space plays and pauses the clock. The left and right arrows move it a minute, or an hour with Shift. On the globe, the arrows turn it, and + and − zoom.',
+    'Drop a recording anywhere on the page to open it in the Doppler fit tab.',
+    'On the Pass tab, the marked pass can be added to your calendar, with a reminder ten minutes before it rises.',
+    'This browser remembers your theme and your station, to the nearest degree. Nothing is sent anywhere.',
+  ] },
   { id: 'limits', title: 'What is left out', items: [
     'J2 drift ignores drag, the Moon and the Sun. Low orbits lose height to drag, and high, long orbits like Molniya’s are pulled about by the Moon and Sun; there J2 alone can do worse than plain Kepler.',
     'SGP4 is itself a model. With fresh elements it is usually good to a few kilometres, and it gets worse by the day. The readouts show how old the elements are.',

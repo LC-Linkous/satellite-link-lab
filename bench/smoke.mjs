@@ -123,7 +123,16 @@ await open(`tab=track&t0=${T0}`);
   const q = new URL(page.url()).searchParams;
   if (Math.abs(+q.get('lat') - 45) > 1 || Math.abs(+q.get('lon')) > 1) fail(`map click gave ${q.get('lat')}, ${q.get('lon')}`);
 }
-console.log('ok   map');
+// the station you chose is there next time, but a link's own station wins and is not remembered
+{
+  const at = async (q) => { await open(q); const p = new URL(page.url()).searchParams; return `${p.get('lat')},${p.get('lon')}`; };
+  const mine = `${new URL(page.url()).searchParams.get('lat')},${new URL(page.url()).searchParams.get('lon')}`;
+  if ((await at(`t0=${T0}`)) !== mine) fail('the station was forgotten');
+  if ((await at(`t0=${T0}&lat=10&lon=20`)) !== '10,20') fail('a link did not bring its station');
+  if ((await at(`t0=${T0}`)) !== mine) fail('a link changed the remembered station');
+  await page.evaluate(() => localStorage.clear());
+}
+console.log('ok   map, station');
 
 // the pass list moves the clock to the rise, and the sound plays
 await open(`tab=pass&t0=${T0}`);
@@ -153,7 +162,49 @@ if (!(await shown('Dish diameter')) || (await page.locator('.pass-list tr.is-on'
 await page.selectOption('#controls select >> nth=0', 'noaa15'); await settle();
 if ((await shown('Dish diameter')) || (await shown('Pointing error'))) fail('link: dish or aiming controls left over');
 if ((await page.inputValue('#controls select >> nth=1')) !== 'apt') fail('link: NOAA-15 did not bring its picture signal');
-console.log('ok   link');
+// a tab is found as it was left, unless the satellite has changed and brings its own signal and antenna
+await page.selectOption('#controls select >> nth=2', 'crossed'); await page.selectOption('#controls select >> nth=3', 'quiet'); await settle();
+const param = (k) => new URL(page.url()).searchParams.get(k), tabTo = async (id) => { await page.click(`#tabs [data-id=${id}]`); await settle(); };
+await tabTo('pass'); await tabTo('about'); await tabTo('link');
+if (param('lk_a') !== 'crossed' || param('lk_q') !== 'quiet') fail('link: settings were lost on the way back');
+await tabTo('pass'); await page.selectOption('#controls select', 'goes'); await settle();
+if (!(await page.textContent('#controls')).includes(FLEET.find((s) => s.id === 'goes').note)) fail('pass: the note is about another satellite');
+await tabTo('link');
+if (param('lk_a') !== 'dish' || param('lk_q') !== 'quiet') fail('link: a new satellite should bring its antenna and leave the surroundings');
+await page.click('#reset-btn'); await settle();
+if (param('lk_q') !== 'residential') fail('link: Reset did not reset');
+console.log('ok   link, tabs keep their settings');
+
+// Next pass, from any tab: each press rises later; a satellite that never sets says so
+await open(`tab=track&t0=${T0}`);
+{
+  const rises = [];
+  for (let k = 0; k < 3; k++) { await page.click('[aria-label^="Go to the next time"]'); await settle(); rises.push(await page.evaluate(() => { const { mission: m, clock: c } = window.lab; return m.passes().some((p) => Math.abs(p.rise - c.ms) < 200) ? c.ms : 0; })); }
+  if (!(rises[0] && rises[1] > rises[0] && rises[2] > rises[1])) fail(`next pass went to ${rises}`);
+  await open(`tab=elements&t0=${T0}&sat=goes`); await page.click('[aria-label^="Go to the next time"]');
+  if (!(await page.textContent('#flash')).includes('never sets')) fail('next pass: GOES gave no reason');
+}
+console.log('ok   next pass');
+
+// on a phone the plots come first, and the controls open over the bottom half
+{
+  const p = await browser.newPage({ viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true, timezoneId: 'Asia/Kolkata' });
+  p.on('pageerror', (e) => fail(`phone: ${e.message}`));
+  for (const tab of TABS) {
+    await p.goto(`${base}?tab=${tab.id}&t0=${T0}`, { waitUntil: 'networkidle' });
+    const top = await p.evaluate(() => document.querySelector('.plot-box').getBoundingClientRect().top);
+    if (top > 320) fail(`phone, ${tab.id}: the first plot is ${top}px down`);
+    if (await p.isVisible('#controls')) fail(`phone, ${tab.id}: the controls should start closed`);
+    await p.tap('#controls-btn'); await p.waitForTimeout(80);
+    const box = await p.locator('#controls').boundingBox();
+    if (!box || box.y < 250 || !(await p.isVisible('#controls select'))) fail(`phone, ${tab.id}: the controls cover the plot, or did not open`);
+    if (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) > 0) fail(`phone, ${tab.id}: scrolls sideways`);
+    await p.keyboard.press('Escape'); if (await p.isVisible('#controls')) fail(`phone, ${tab.id}: Escape did not close the controls`);
+  }
+  if (!(await p.textContent('.clock-here')).includes('05:30')) fail(`phone: local time is ${await p.textContent('.clock-here')}`);
+  await p.close();
+}
+console.log('ok   phone, local time');
 
 // Doppler fit: a surprise stays hidden until asked for, and the lab can read its own export
 await open(`tab=doppler&t0=${T0}`);
@@ -200,6 +251,55 @@ await show('doppler', 'The leftovers give it away'); { const r = await page.eval
 await show('doppler', 'cannot tell'); if (!/Two answers|cannot tell them apart/.test(await page.textContent('#readouts'))) fail('explore: the overhead pass is not called uncertain');
 await show('elements', 'lost the ISS'); { const g = await page.evaluate(() => window.lab.tab.gap); if (!(g > 200)) fail(`explore: Kepler is only ${g} km off`); }
 console.log('ok   explore');
+
+// keyboard: space and arrows drive the clock, except where a control needs them
+await open(`tab=pass&t0=${T0}&dt=7200`);
+{
+  const off = () => page.evaluate(() => Math.round(window.lab.clock.offset)), playing = () => page.evaluate(() => window.lab.clock.playing), press = async (k) => { await page.keyboard.press(k); await settle(); };
+  await press('ArrowRight'); if ((await off()) !== 7260) fail(`→ went to ${await off()}`);
+  await press('Shift+ArrowLeft'); if ((await off()) !== 3660) fail(`Shift ← went to ${await off()}`);
+  await page.focus('.clock-range'); await press('ArrowRight'); if ((await off()) !== 3720) fail(`→ on the time slider went to ${await off()}`);
+  await page.focus('#controls input[type=range]'); await press('ArrowRight'); if ((await off()) !== 3720 || new URL(page.url()).searchParams.get('pa_mask') !== '1') fail('a slider lost its arrow keys');
+  await page.click('#tabs [data-id=track]'); await press('Space'); if (!(await playing())) fail('space did not play');
+  await press('Space'); if (await playing()) fail('space did not pause');
+  await page.click('.paste summary'); await page.focus('.paste textarea'); await press('Space'); if (await playing()) fail('a space in a text box played the clock');
+  await page.focus('.clock-play'); await press('Space'); if (!(await playing())) fail('space on Play should press it once'); await press('Space');
+}
+console.log('ok   keyboard');
+
+// a recording dropped on any tab opens in Doppler fit; a bad one says why
+await open(`tab=doppler&t0=${T0}`);
+{
+  const csv = await page.evaluate(() => window.lab.tab.csv());
+  const drop = (text) => page.evaluate((s) => { const d = new DataTransfer(); d.items.add(new File([s], 'mine.csv', { type: 'text/csv' })); for (const k of ['dragover', 'drop']) document.querySelector('#stage').dispatchEvent(new DragEvent(k, { bubbles: true, cancelable: true, dataTransfer: d })); }, text);
+  await open('tab=about'); await drop(csv); await page.waitForTimeout(400);
+  if (!(await page.textContent('#readouts')).includes('your file')) fail('a dropped recording did not open');
+  await page.click('#tabs [data-id=pass]'); await settle(); await page.click('#tabs [data-id=doppler]'); await page.waitForTimeout(300);
+  if (!(await page.textContent('#readouts')).includes('your file')) fail('the recording was lost by changing tab');
+  await drop('a,b\n1,2\n'); await page.waitForTimeout(200);
+  if (!(await page.isVisible('#controls .is-error')) || (await page.getAttribute('body', 'class'))?.includes('is-dropping')) fail('a bad dropped file gave no message');
+}
+console.log('ok   drop a file');
+
+// "Use my location" keeps whole degrees, and a refusal says so
+for (const allow of [true, false]) {
+  const c = await browser.newContext({ permissions: allow ? ['geolocation'] : [], geolocation: { latitude: 52.3702, longitude: 4.8952 } }), p = await c.newPage();
+  p.on('pageerror', (e) => fail(`location: ${e.message}`));
+  await p.goto(`${base}?tab=pass&t0=${T0}`, { waitUntil: 'networkidle' }); await p.click('text=Use my location'); await p.waitForTimeout(300);
+  const q = new URL(p.url()).searchParams, where = `${q.get('lat')},${q.get('lon')}`, kept = await p.evaluate(() => localStorage.getItem('satellite-link-lab.station'));
+  if (allow ? where !== '52,5' || kept !== '52,5' : where !== '40,-75' || kept || !(await p.isVisible('#controls .is-error'))) fail(`location, ${allow ? 'allowed' : 'refused'}: ${where}, kept ${kept}`);
+  await c.close();
+}
+console.log('ok   location');
+
+// the marked pass as a calendar file; one that never ends has none
+await open(`tab=pass&t0=${T0}`);
+{
+  const [d] = await Promise.all([page.waitForEvent('download'), page.click('#to-calendar')]), text = await readFile(await d.path(), 'utf8');
+  if (!/^iss-pass\..*\.ics$/.test(d.suggestedFilename()) || !text.includes('DTSTART:20261220T')) fail(`calendar: ${d.suggestedFilename()}`);
+  await open(`tab=pass&t0=${T0}&sat=goes`); if (await page.$('#to-calendar')) fail('calendar: GOES never sets');
+}
+console.log('ok   calendar');
 
 // exports and About
 for (const [btn, name] of [['#export-csv', /traces\..*\.csv$/], ['#export-png', /plots\..*\.png$/]]) {

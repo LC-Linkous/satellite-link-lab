@@ -7,11 +7,12 @@ import { el, segmented } from './ui.js';
 import { readState, writeState, copyToClipboard, download, getStr } from './state.js';
 import { cleanState } from './sanitize.js';
 import { stop as stopAudio, play } from './audio.js';
-import { Clock } from './clock.js';
+import { Clock, MAX_OFFSET } from './clock.js';
 import { Mission } from './mission.js';
 import { renderAbout } from './about.js';
 import { SEMESTER, REPO } from './version.js';
 import { initTheme } from './theme.js';
+import { listenForKeys, listenForFiles } from './input.js';
 
 export { REPO };
 
@@ -34,6 +35,7 @@ export class Shell {
     this.exploreEl = document.getElementById('explore');
     this.statusEl = document.getElementById('status');
     this.plots = new Map();
+    this.kept = new Map(); // how each tab was left, for when you come back to it
     this.openClock(); // the clock, satellite and station are shared: switching tabs keeps them
     this.pending = false;
 
@@ -48,7 +50,7 @@ export class Shell {
         groups.set(g, row);
       }
       const b = el('button', { type: 'button', class: 'tab', 'data-id': t.id, text: t.short ?? t.title, title: t.title });
-      b.addEventListener('click', () => this.select(t.id));
+      b.addEventListener('click', () => this.go(t.id));
       groups.get(g).append(b);
     }
     this.tabButtons = [...this.tabsEl.querySelectorAll('.tab')];
@@ -59,6 +61,10 @@ export class Shell {
     const fillReport = () => { report.href = reportUrl(this.tab ? this.syncUrl() : location.href); };
     report.addEventListener('pointerdown', fillReport);
     report.addEventListener('focus', fillReport);
+    const sheet = document.getElementById('controls-btn');
+    sheet.addEventListener('click', () => this.openControls(sheet.getAttribute('aria-expanded') !== 'true'));
+    listenForKeys(this);
+    listenForFiles(this);
     document.getElementById('export-csv').addEventListener('click', () => this.exportCsv());
     document.getElementById('export-png').addEventListener('click', () => this.exportPng());
     document.getElementById('foot-version').textContent = SEMESTER;
@@ -77,7 +83,26 @@ export class Shell {
       onTick: () => this.tick(),
       onSeek: () => this.update(),
       onRestart: () => { this.mission.restart(); this.reload(); },
+      onNext: () => this.nextPass(),
     });
+  }
+
+  /** Move the clock to the next rise. A tab with a pass list of its own (Pass, Link) goes by that. */
+  nextPass() {
+    if (!this.tab) return;
+    const list = Array.isArray(this.tab.passes) ? this.tab.passes : this.mission.passes(), { start, ms } = this.clock, name = this.mission.info.name;
+    const p = list.find((x) => !x.openStart && x.rise > ms + 1000);
+    if (p && p.rise - start <= MAX_OFFSET * 1000) this.clock.seek(p.rise);
+    else if (list.some((x) => x.openStart && x.openEnd)) this.flash(`${name} never sets here`);
+    else this.flash(p ? 'That is past the end of the clock. Press Now to start it again' : `${name} does not rise here in the next three days`);
+  }
+
+  /** On a phone the controls are a sheet over the bottom of the page, so a plot can be watched meanwhile. */
+  openControls(on) {
+    document.body.classList.toggle('controls-open', on);
+    const b = document.getElementById('controls-btn');
+    b.setAttribute('aria-expanded', String(on));
+    b.textContent = on ? 'Close controls' : 'Controls';
   }
 
   /** Time moved on by itself: redraw, but leave the URL alone and the readouts readable. */
@@ -89,10 +114,24 @@ export class Shell {
     if (now - (this.lastReadout ?? 0) > 200) { this.lastReadout = now; this.renderReadouts(); }
   }
 
+  /** Change tab, as a person does: the one you leave is kept as it is, and found that way again. */
+  go(id) {
+    if (this.tab ? this.tab.id === id : document.body.classList.contains('about-mode') && id === 'about') return;
+    if (this.tab) this.kept.set(this.tab.id, { sat: this.mission.id, state: this.tabState() });
+    const was = this.kept.get(id), state = { ...was?.state }, now = this.mission.id;
+    // some settings came with the satellite (its power, its usual antenna): another one brings its own
+    if (was && was.sat !== now && now !== 'own') for (const k of this.tabs.find((t) => t.id === id)?.satKeys ?? []) delete state[k];
+    this.state = state;
+    this.openControls(false);
+    this.select(id);
+    if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+    this.stageEl.scrollTop = 0;
+  }
+
+  /** Build tab `id` from this.state. */
   select(id) {
     stopAudio();
     this.tab?.destroy?.();
-    if (this.tab && this.tab.id !== id) this.state = Object.create(null); // a tab switch starts that tab from its defaults
     for (const b of this.tabButtons) { if (b.dataset.id === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     document.body.classList.toggle('about-mode', id === 'about');
     this.controlsEl.replaceChildren();
@@ -101,7 +140,7 @@ export class Shell {
     if (id === 'about') {
       this.clock.pause();
       this.tab = null;
-      this.stageEl.append(renderAbout(this.tabs, (tid) => this.select(tid)));
+      this.stageEl.append(renderAbout(this.tabs, (tid) => this.go(tid)));
       writeState({ tab: 'about', ...this.shared() });
       return;
     }
@@ -273,12 +312,17 @@ export class Shell {
   /** Rebuild the current tab from its own getState() (after a tab changes several values at once). */
   reload() {
     if (!this.tab) return;
-    const st = this.tab.getState(), out = { tab: this.tab.id };
-    for (const [k, v] of Object.entries(st)) out[k] = String(v);
+    this.state = this.tabState();
+    this.select(this.tab.id);
+  }
+
+  /** This tab's settings as a link would hold them. */
+  tabState() {
+    const out = {};
+    for (const [k, v] of Object.entries(this.tab.getState())) out[k] = String(v);
     // the Simple / Full choice lives in the shell, not in the tab's getState(); keep it
     if (this.tab.models) out[`${this.tab.prefix}_mdl`] = this.model;
-    this.state = out;
-    this.select(this.tab.id);
+    return out;
   }
 
   reset() {
@@ -316,6 +360,6 @@ export class Shell {
   flash(text) {
     const n = document.getElementById('flash');
     n.textContent = text; n.hidden = false;
-    clearTimeout(this.flashT); this.flashT = setTimeout(() => { n.hidden = true; }, 1800);
+    clearTimeout(this.flashT); this.flashT = setTimeout(() => { n.hidden = true; }, 1200 + 40 * text.length); // time to read it
   }
 }

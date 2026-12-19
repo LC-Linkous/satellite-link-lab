@@ -85,19 +85,19 @@ export default {
       s('Wild readings', 'bad', { min: 0, max: 20, step: 1, fmt: (v) => `${v} %` }),
       s('Recording starts at', 'from', { min: 0, max: 80, step: 1, fmt: (v) => `${v} %` }),
       s('Recording ends at', 'to', { min: 20, max: 100, step: 1, fmt: (v) => `${v} %` }),
-      button('Next pass', () => { if (this.pass && !this.pass.openEnd) shell.clock.seek(this.pass.set + 1000); }, 'btn-quiet'));
+      button('Record the next pass instead', () => { if (this.pass && !this.pass.openEnd) shell.clock.seek(this.pass.set + 1000); }, 'btn-quiet'));
 
     this.msg = el('p', { class: 'hint', role: 'status' });
     const pick = el('input', { type: 'file', accept: '.csv,.txt,.tsv,text/csv,text/plain', 'aria-label': 'Recording file' });
     pick.addEventListener('change', () => this.open(pick.files[0]));
     this.drop = button('Back to a made-up one', () => { this.file = null; this.lost = false; up(); }, 'btn-quiet');
-    c.append(el('details', { class: 'ctl paste', open: Boolean(this.file) || this.lost }, el('summary', { text: 'Use a recording of your own' }),
-      el('p', { class: 'hint', text: 'A CSV with a time column (UTC) and a frequency column, such as time_utc, frequency_Hz. The file stays in this page. Set your station and satellite too.' }), pick, this.msg, this.drop));
+    c.append(this.fileBox = el('details', { class: 'ctl paste', open: Boolean(this.file) || this.lost }, el('summary', { text: 'Use a recording of your own' }),
+      el('p', { class: 'hint', text: 'A CSV with a time column (UTC) and a frequency column, such as time_utc, frequency_Hz. You can also drop the file anywhere on the page. It stays in this page. Set your station and satellite too.' }), pick, this.msg, this.drop));
     c.append(this.made, el('div', { class: 'ctl-group' }, m.stationControls(up)));
   },
 
   async open(file) {
-    const say = (t, bad) => { this.msg.textContent = t; this.msg.classList.toggle('is-error', bad); };
+    const say = (t, bad) => { this.msg.textContent = t; this.msg.classList.toggle('is-error', bad); if (bad) { this.fileBox.open = true; this.shell.flash(t); } };
     if (!file) return;
     if (file.size > FILE_MAX) { say('That file is too large. Thin it out to one reading a second or so.', true); return; }
     let text;
@@ -152,12 +152,12 @@ export default {
     if (id === 'curve') {
       const rel = (a) => a.map((v) => v - this.f), y = rel(d.f), all = [...good.map((k) => y[k]), ...rel(this.before)];
       const lo = Math.min(...all), hi = Math.max(...all), pad = Math.max(5, 0.12 * (hi - lo)), k = hi - lo > 3000 ? 1000 : 1, s = (a) => a.map((v) => v / k), inside = (v) => Math.max(lo - 0.9 * pad, Math.min(hi + 0.9 * pad, v));
-      P.begin({ x: [0, end / unit], y: [(lo - pad) / k, (hi + pad) / k], xLabel, yLabel: `from ${(this.f / 1e6).toFixed(3)} MHz (${k > 1 ? 'kHz' : 'Hz'})`, padLeft: 64 });
+      P.begin({ x: [0, end / unit], y: [(lo - pad) / k, (hi + pad + (P.canvas.clientWidth < 420 ? 0.65 * (hi - lo) : 0)) / k], xLabel, yLabel: `from ${(this.f / 1e6).toFixed(3)} MHz (${k > 1 ? 'kHz' : 'Hz'})`, padLeft: 64 });
       P.line(x, s(rel(this.before)), { color: COLORS.gray, width: 1.5, dash: [5, 4] });
       P.points(good.map((j) => x[j]), good.map((j) => y[j] / k), { color: COLORS.ink2, r: 2.2, alpha: 0.75 });
       P.points(wild.map((j) => x[j]), wild.map((j) => inside(y[j]) / k), { color: COLORS.orange, r: 2.6 });
       if (c) { P.line(x, s(rel(c.fitted)), { color: tone, width: 2.2 }); const n = (c.near.t - t0) / unit; if (n > 0 && n < end / unit) P.vline(n, { color: tone, label: 'closest' }); }
-      P.legend([{ label: 'heard', color: COLORS.ink2, dot: true }, ...(wild.length ? [{ label: 'set aside', color: COLORS.orange, dot: true }] : []), { label: 'as the elements predict', color: COLORS.gray, dash: [5, 4] }, ...(c ? [{ label: 'fit', color: tone }] : [])], { corner: rel(this.before).at(-1) > (lo + hi) / 2 ? 'bl' : 'tr' }); // keep off the curve
+      P.legend([{ label: 'heard', color: COLORS.ink2, dot: true }, ...(wild.length ? [{ label: 'set aside', color: COLORS.orange, dot: true }] : []), { label: P.canvas.clientWidth < 420 ? 'predicted' : 'as the elements predict', color: COLORS.gray, dash: [5, 4] }, ...(c ? [{ label: 'fit', color: tone }] : [])], { corner: rel(this.before).at(-1) > (lo + hi) / 2 ? 'bl' : 'tr' }); // keep off the curve
       return undefined;
     }
     if (!c) return none(this.model === 's' ? 'Too slow a pass to be a fly-by' : 'This recording says too little');

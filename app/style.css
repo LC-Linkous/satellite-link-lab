@@ -177,6 +177,7 @@ body.about-mode .workspace { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 1200px) {
+  .clock .clock-offset { display: none; }
   .workspace { grid-template-columns: 270px minmax(0, 1fr); }
   .panel-right { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 20px; }
   .panel-right .panel-section { border-bottom: 0; }
@@ -231,6 +232,8 @@ body.about-mode .workspace { grid-template-columns: minmax(0, 1fr); }
 .clock-play { min-width: 82px; }
 .clock-text { display: flex; gap: 10px; align-items: baseline; font-variant-numeric: tabular-nums; }
 .clock-time { font-weight: 600; font-size: 13px; white-space: nowrap; }
+.clock-here { font-size: 12.5px; white-space: nowrap; }
+.clock-here:empty { display: none; }
 .clock-offset { font-size: 12px; color: var(--ink-2); white-space: nowrap; min-width: 92px; }
 body.about-mode .clock { display: none; }
 
@@ -278,3 +281,39 @@ body.about-mode .clock { display: none; }
 .explore-list li { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .explore-list li:last-child { border-bottom: 0; }
 .explore-list .btn { flex: none; white-space: nowrap; }
+
+/* Phones: a short header, the plots straight after the clock, and the controls in a sheet that
+   slides over the bottom half, so you can watch a plot while you move a slider. */
+#controls-btn { display: none; }
+@media (max-width: 820px) {
+  .topbar { gap: 4px 8px; padding: 6px 12px; }
+  .topbar .brand { min-width: 0; flex: 1; }
+  .brand-title { font-size: 13.5px; white-space: nowrap; }
+  .brand-sub, .tab-group-label, #source-btn { display: none; }
+  .topbar-actions { gap: 4px; }
+  .topbar-actions .btn { padding: 5px 7px; font-size: 12px; min-height: 30px; }
+  .tabs { order: 3; flex: 1 0 100%; gap: 0 2px; }
+  .tab-group, .tab-row { display: contents; }
+  .tab { padding: 6px 4px 5px; font-size: 12.5px; }
+
+  .clock { padding: 6px 12px; gap: 6px; }
+  .clock > * { order: 1; }
+  .clock > #clock-back, .clock > .clock-range, .clock > #clock-on { order: 2; }
+  .clock > .clock-text { order: 3; flex: 1 0 100%; gap: 2px 10px; flex-wrap: wrap; }
+  .clock::after { content: ''; order: 1; flex: 1 0 100%; margin-top: -6px; } /* the slider's row starts here */
+  .clock > .clock-range { flex: 1 1 60px; min-width: 0; }
+  .clock-play { min-width: 0; }
+
+  .stage { padding: 8px 12px; }
+  .card[data-card=globe] canvas { touch-action: pan-y; } /* or the globe, now at the top, would trap the page */
+
+  body:not(.about-mode) { padding-bottom: 52px; }
+  body:not(.about-mode) #controls-btn { display: block; position: fixed; inset: auto 0 0 0; z-index: 6; min-height: 48px; border-radius: 0; font-size: 14px; font-weight: 600; }
+  .panel-left { display: none; }
+  body.controls-open:not(.about-mode) { padding-bottom: calc(52px + 46vh); }
+  body.controls-open:not(.about-mode) .panel-left { display: block; position: fixed; inset: auto 0 48px 0; z-index: 5; height: 46vh; overscroll-behavior: contain; border-top: 1px solid var(--line); border-bottom: 0; box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.18); }
+  .flash { bottom: 60px; z-index: 7; width: max-content; max-width: calc(100vw - 32px); }
+}
+
+/* A file is being dragged over the page */
+body.is-dropping::after { content: 'Drop a recording to fit it'; position: fixed; inset: 10px; z-index: 20; display: grid; place-content: center; border: 3px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--accent); font-size: 20px; font-weight: 600; pointer-events: none; }

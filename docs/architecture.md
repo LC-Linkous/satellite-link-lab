@@ -39,6 +39,14 @@ answer. `setup` is optional: URL keys and values, as in a share link, applied by
 out the station and the day, which stay as the visitor has them. `pass: 'high'`, `'middle'` or `'low'` moves the clock to
 such a pass.
 
+## What is remembered
+
+- Leaving a tab keeps its `getState()` in `Shell.kept`, and coming back restores it. `satKeys` lists the settings
+  that came with the satellite, such as its power. They are dropped if the satellite has changed meanwhile.
+- The theme and the station last chosen stay in the browser's local storage. A link's station wins, and opening
+  a link does not change the remembered one.
+- Below 820 px the controls panel is a sheet (`Shell.openControls`), so nothing in a tab needs to know.
+
 ## How it is checked
 
 - `npm test`: closed forms, published examples, invariants. Runs in seconds.

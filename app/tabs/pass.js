@@ -4,18 +4,19 @@
 // a pass from the list just moves the clock, so there is nothing else to remember or share.
 
 import { slider, el } from '../ui.js';
-import { getNum, toCsv } from '../state.js';
+import { getNum, toCsv, download } from '../state.js';
 import { COLORS } from '../plot.js';
 import { drawSkyPlot } from '../skyplot.js';
 import { sampleRate } from '../audio.js';
-import { km, deg, dur, hz, signed, MODEL } from '../format.js';
+import { km, deg, dur, hz, signed, local, MODEL } from '../format.js';
 import { look, doppler, pathLoss } from '../../core/frames.js';
 import { samplePass, compass } from '../../core/passes.js';
+import { passCalendar } from '../../core/calendar.js';
 import { DEG } from '../../core/const.js';
 
 const hms = (ms) => new Date(ms).toISOString().slice(11, 19);
 const dayOf = (ms) => new Date(ms).toISOString().slice(5, 10);
-const local = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) // with its date: near midnight UTC it is often another day;
+const localDate = (ms) => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) // with its date: near midnight UTC it is often another day;
 const CLIP = 8; // seconds of sound for a whole pass
 const PITCH = 700, SWING = 350;
 
@@ -137,14 +138,23 @@ export default {
       const go = el('button', { type: 'button', class: 'btn btn-small btn-quiet', text: 'Show', 'aria-label': `Show the pass rising ${dayOf(p.rise)} ${hms(p.rise)} UTC` });
       go.addEventListener('click', () => this.shell.clock.seek(p.rise));
       return el('tr', { class: p === this.pass ? 'is-on' : '' }, el('td', {}, go),
-        el('td', { text: p.openStart ? 'already up' : `${dayOf(p.rise)} ${hms(p.rise)}` }), el('td', { text: p.openStart ? '' : local(p.rise) }),
+        el('td', { text: p.openStart ? 'already up' : `${dayOf(p.rise)} ${hms(p.rise)}` }), el('td', { text: p.openStart ? '' : localDate(p.rise) }),
         el('td', { class: 'num', text: p.openStart && p.openEnd ? 'all the time' : dur((p.set - p.rise) / 1000) }), el('td', { class: 'num', text: deg(p.maxEl, 0) }),
         el('td', { text: p.openStart && p.openEnd ? compass(p.peakAz) : `${compass(p.riseAz)} → ${compass(p.peakAz)} → ${compass(p.setAz)}` }), el('td', { text: p.lit ? 'yes' : '' }));
     };
+    const cal = this.pass && !this.pass.openStart && !this.pass.openEnd ? el('button', { type: 'button', class: 'btn btn-small btn-quiet', id: 'to-calendar', text: 'Add the marked pass to your calendar' }) : null;
+    cal?.addEventListener('click', () => this.toCalendar());
     box.replaceChildren(el('div', { class: 'table-wrap pass-list' }, el('table', { class: 'sys-table' },
       el('thead', {}, el('tr', {}, ...['Go to', 'Rises (UTC)', 'On your clock', 'Lasts', 'Peak', 'Path', 'Sunlit, dark sky'].map((h) => el('th', { text: h })))),
-      el('tbody', {}, ...this.passes.map(row)))),
+      el('tbody', {}, ...this.passes.map(row)))), ...(cal ? [el('div', { class: 'row' }, cal)] : []),
     el('p', { class: 'hint', text: '“On your clock” is this device’s time zone, whatever station you chose. “Sunlit, dark sky” means it is lit while you are in the dark, at its highest: the ISS is easy to see then, the others are faint.' }));
+  },
+
+  /** The pass on show as a calendar file, with a reminder ten minutes before. */
+  toCalendar() {
+    const { mission: m } = this.shell, p = this.pass, silent = m.info.status === 'retired', rate = (t) => { const s = m.orbit.at(t, this.names[0]); return look(m.station, s.r, s.v, t).rate; };
+    const notes = [silent && `It has sent nothing since ${m.info.since}.`, m.info.status === 'example' && 'An invented orbit, not a real satellite.', m.stale].filter(Boolean);
+    download(`${m.info.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'satellite'}-pass.ics`, passCalendar({ name: m.info.name, pass: p, f: silent ? null : m.info.f, rates: [p.rise, p.peak, p.set].map(rate), lat: m.lat, lon: m.lon, notes, now: Date.now() }), 'text/calendar');
   },
 
   modelError() {
@@ -157,9 +167,10 @@ export default {
     if (p && !this.up) out.push({ label: 'Rises in', value: dur((p.rise - this.ms) / 1000) });
     if (this.up && !p.openEnd) out.push({ label: 'Sets in', value: dur((p.set - this.ms) / 1000) });
     if (p) {
-      if (!p.openStart) out.push({ label: 'Rise', value: `${hms(p.rise)} in the ${compass(p.riseAz)}` });
+      if (!p.openStart) out.push({ label: 'Rise, UTC', value: `${hms(p.rise)} in the ${compass(p.riseAz)}` });
       out.push({ label: 'Highest', value: `${deg(p.maxEl)} in the ${compass(p.peakAz)}` });
-      if (!p.openEnd) out.push({ label: 'Set', value: `${hms(p.set)} in the ${compass(p.setAz)}` });
+      if (!p.openEnd) out.push({ label: 'Set, UTC', value: `${hms(p.set)} in the ${compass(p.setAz)}` });
+      if (!p.openStart && !p.openEnd && local(p.rise)) out.push({ label: 'On your clock', value: `${local(p.rise)} to ${local(p.set, p.set - p.rise > 2.4 * 3600000)}`, note: 'this device’s time zone, whatever station you chose' });
     } else out.push({ warn: 'No pass in the next three days from this station.' });
     if (this.up) {
       const d = doppler(f, this.seen.rate);

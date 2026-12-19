@@ -27,6 +27,7 @@ export default {
   id: 'link',
   group: 'Radio',
   prefix: 'lk', // URL keys: lk_*
+  satKeys: ['lk_p', 'lk_s', 'lk_a', 'lk_e'], // these come with the satellite, so a new one starts them afresh
   title: 'Can you hear it?',
   short: 'Link',
   lead: 'A pass is only worth as much as the part you can hear. Choose an antenna and see how long the link stays above the line.',
@@ -157,8 +158,9 @@ export default {
     const b = this.budgetNow, steps = [['sent', this.eirp, true], ['distance', -b.path], ['air', -b.air], ['polariz.', -b.pol], ['antenna', b.gain], ['feedline', -b.line]];
     const bars = []; let v = 0;
     for (const [name, d, first] of steps) { bars.push({ name, from: first ? d : v, to: v + d, d, first }); v += d; }
+    const short = P.canvas.clientWidth < 420 ? { distance: 'dist.', 'polariz.': 'pol.', antenna: 'ant.', feedline: 'line' } : {}; // or they run together
     const lo = Math.min(b.n, b.c, ...bars.map((x) => x.to)) - 12, hi = this.eirp + 14, need = b.n + SIGNALS[this.sig].cn;
-    P.begin({ x: [-0.5, bars.length + 0.5], y: [lo, hi], yLabel: 'dBm', xTicks: [...bars.map((_, k) => k), bars.length], xFmt: (k) => bars[k]?.name ?? 'heard' });
+    P.begin({ x: [-0.5, bars.length + 0.5], y: [lo, hi], yLabel: 'dBm', xTicks: [...bars.map((_, k) => k), bars.length], xFmt: (k) => short[bars[k]?.name] ?? bars[k]?.name ?? 'heard' });
     bars.forEach((x, k) => {
       if (x.first) P.rect(k - 0.33, lo, k + 0.33, x.to, { fill: COLORS.gray, alpha: 0.6 });
       else P.rect(k - 0.33, x.from, k + 0.33, x.to, { fill: x.d < 0 ? COLORS.red : COLORS.green, alpha: 0.75 });

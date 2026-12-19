@@ -14,7 +14,7 @@ import { findPasses } from '../core/passes.js';
 import { period } from '../core/kepler.js';
 import { DEG, RE, DAY, wrap } from '../core/const.js';
 import { el, selectGrouped, slider } from './ui.js';
-import { getNum, getStr } from './state.js';
+import { getNum, getStr, recall, remember } from './state.js';
 
 /** URL keys, in the units people read: km and degrees. Order: key, element, scale, min, max. */
 const KEYS = [['sma', 'a', 1, 6500, 60000], ['ecc', 'e', 1, 0, 0.9], ['inc', 'i', DEG, 0, 180], ['raan', 'raan', DEG, 0, 360], ['argp', 'argp', DEG, 0, 360], ['ma', 'M', DEG, 0, 360]];
@@ -23,7 +23,12 @@ export const MISSION_KEYS = ['sat', 'te', 'f', 'pol', 'lat', 'lon', ...KEYS.map(
 export class Mission {
   constructor(state, clock) {
     this.clock = clock;
-    // whole degrees, as the sliders promise, even if a link says more
+    // a link's station comes first, then the one last chosen in this browser. Whole degrees, as the
+    // sliders promise, even if a link says more.
+    if (state.lat === undefined && state.lon === undefined) {
+      const [lat, lon] = (recall('station') ?? '').split(',');
+      state = { ...state, lat, lon };
+    }
     this.lat = Math.round(getNum(state, 'lat', 40, -90, 90));
     this.lon = Math.round(getNum(state, 'lon', -75, -180, 180));
     const id = getStr(state, 'sat', 'iss', [...FLEET.map((s) => s.id), 'own']);
@@ -86,6 +91,12 @@ export class Mission {
     this.pick('own', { el: { ...now, ...change }, epochMs: this.clock.ms, name: this.id === 'own' && !this.satrec ? this.info.name : 'Your orbit' });
   }
 
+  /** You moved the station yourself, so it is the one to start from next time. Links do not count. */
+  moveTo(lat, lon) {
+    this.lat = lat; this.lon = lon;
+    remember('station', `${lat},${lon}`);
+  }
+
   get station() { return { lat: this.lat * DEG, lon: this.lon * DEG, h: 0 }; }
   /**
    * Passes over the station for three days from the start of the clock bar's day, for the 'full' or
@@ -120,6 +131,7 @@ export class Mission {
     for (const s of FLEET) { if (!groups.has(s.group)) groups.set(s.group, []); groups.get(s.group).push([s.id, s.name]); }
     const ctl = selectGrouped('Satellite', [...groups, ['Yours', [['own', this.id === 'own' ? this.info.name : 'Your own orbit']]]], this.id, (v) => {
       if (v === 'own') this.edit({}); else this.pick(v);
+      ctl.refresh();
       onChange();
     });
     const note = el('p', { class: 'hint' });
@@ -153,9 +165,27 @@ export class Mission {
   /** Where you are listening from. Whole degrees: a share link should not give away an address. */
   stationControls(onChange) {
     const ns = (v, p, n) => `${Math.abs(v).toFixed(0)}° ${v < 0 ? n : p}`;
-    return [
-      slider('Station latitude', this.lat, { min: -90, max: 90, step: 1, fmt: (v) => ns(v, 'N', 'S'), onInput: (v) => { this.lat = v; onChange(); } }),
-      slider('Station longitude', this.lon, { min: -180, max: 180, step: 1, fmt: (v) => ns(v, 'E', 'W'), onInput: (v) => { this.lon = v; onChange(); }, hint: 'Whole degrees, so a share link does not give away your address.' }),
+    const sliders = [
+      slider('Station latitude', this.lat, { min: -90, max: 90, step: 1, fmt: (v) => ns(v, 'N', 'S'), onInput: (v) => { this.moveTo(v, this.lon); onChange(); } }),
+      slider('Station longitude', this.lon, { min: -180, max: 180, step: 1, fmt: (v) => ns(v, 'E', 'W'), onInput: (v) => { this.moveTo(this.lat, v); onChange(); }, hint: 'Whole degrees, so a share link does not give away your address. This browser remembers it for next time.' }),
     ];
+    this.sliders = sliders; // the ones on screen, whichever tab asked
+    return navigator.geolocation ? [...sliders, this.locate(onChange)] : sliders;
+  }
+
+  /** Ask the browser where you are. Only whole degrees are kept, and nothing is sent anywhere. */
+  locate(onChange) {
+    const msg = el('p', { class: 'hint', role: 'status' }), b = el('button', { type: 'button', class: 'btn btn-small btn-quiet', text: 'Use my location' });
+    const say = (text, bad = false) => { msg.textContent = text; msg.classList.toggle('is-error', bad); b.disabled = false; };
+    b.addEventListener('click', () => {
+      say('Asking your browser…'); b.disabled = true;
+      navigator.geolocation.getCurrentPosition(({ coords: c }) => {
+        this.moveTo(Math.round(c.latitude), Math.round(c.longitude));
+        this.sliders[0].set(this.lat); this.sliders[1].set(this.lon);
+        say('Set, to the nearest degree. Most passes will be within about ten seconds.');
+        onChange();
+      }, (e) => say(e.code === 1 ? 'Your browser did not allow it. Use the sliders instead.' : 'Your browser could not find out. Use the sliders instead.', true), { maximumAge: 3.6e6, timeout: 20000 });
+    });
+    return el('div', { class: 'ctl' }, el('div', {}, b), msg);
   }
 }

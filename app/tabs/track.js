@@ -82,8 +82,7 @@ export default {
       this.bound = canvas;
       canvas.addEventListener('click', (e) => {
         const b = canvas.getBoundingClientRect();
-        m.lon = Math.max(-180, Math.min(180, Math.round(((e.clientX - b.left) / b.width) * 360 - 180)));
-        m.lat = Math.max(-90, Math.min(90, Math.round(90 - ((e.clientY - b.top) / b.height) * 180)));
+        m.moveTo(Math.max(-90, Math.min(90, Math.round(90 - ((e.clientY - b.top) / b.height) * 180))), Math.max(-180, Math.min(180, Math.round(((e.clientX - b.left) / b.width) * 360 - 180))));
         this.station[0].set(m.lat); this.station[1].set(m.lon);
         this.shell.update();
       });

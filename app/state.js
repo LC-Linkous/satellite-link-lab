@@ -9,6 +9,10 @@ export function readState() {
   return out;
 }
 
+/** Small things this browser remembers between visits. Never required: storage may be blocked. */
+export function recall(key) { try { return localStorage.getItem(`satellite-link-lab.${key}`); } catch { return null; } }
+export function remember(key, value) { try { localStorage.setItem(`satellite-link-lab.${key}`, value); } catch { /* private mode */ } }
+
 export function buildUrl(obj) {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(obj)) {
